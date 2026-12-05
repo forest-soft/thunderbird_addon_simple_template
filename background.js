@@ -40,6 +40,9 @@ function sleep(time) {
 // この処理と並行してメール本文を書き換えてしまうとインライン画像が表示されなくなるっぽい？
 // imgタグの展開処理が終わるまで待てば良いらしいので、待機させる。
 // Thunderbird 148で対策されるっぽいが、しばらく待つことになるので対策を入れておく。
+
+// ※setComposeDetailsを使わない場合はv143でもインライン画像が消えないようなので廃止
+/*
 async function wait_conversion_inline_image(tab_id) {
 	let compose_data;
 	let i = 0;
@@ -53,11 +56,13 @@ async function wait_conversion_inline_image(tab_id) {
 		i++;
 	} while(i < 10);
 }
+*/
 
 // テンプレート挿入処理
 async function set_tempalte(tab) {
 	// v143以降でインライン画像が消えてしまう現象の対策
-	await wait_conversion_inline_image(tab.id);
+	// ※setComposeDetailsを使わない場合はv143でもインライン画像が消えないようなので廃止
+	// await wait_conversion_inline_image(tab.id);
 	
 	
 	let compose_data = await browser.compose.getComposeDetails(tab.id);
@@ -150,21 +155,54 @@ async function set_tempalte(tab) {
 	// 差出人変更時に末尾の改行がなぜか1個増えるので1個削除する。
 	body_parts[1] = body_parts[1].replace("<br><br></body></html>", "<br></body></html>");
 	
+	// v151以降でsetComposeDetailsで本文をセットすると
+	// Tabキーで移動した際になぜかフォーカスがウインドウ端の編集領域外(?)にずれてしまう。
+	// タブ内にJavaScriptのコードを流し込んで本文をセットするとフォーカスがずれないようなので、この方法で回避する。
+	// ～～～～～ 旧処理 ここから ～～～～～
+	/*
 	let new_body = body_parts.join(body_tag_open);
 	
-	/*
-	console.log("テンプレート挿入後本文");
-	console.log(new_body);
-	*/
+	// console.log("テンプレート挿入後本文");
+	// console.log(new_body);
 	
 	// テンプレート付きの本文をメール作成画面にセットする。
+	
 	// ※setComposeDetails関数でbodyだけセットするとIMEが効かなくなる。
 	compose_data.body = new_body;
 	browser.compose.setComposeDetails(tab.id, compose_data);
 	
 	// NGコード
 	// browser.compose.setComposeDetails(tab.id, {body: new_body});
+	*/
+	// ～～～～～ 旧処理 ここまで ～～～～～
 	
+	// JavaScriptのコードを流し込んでdocument.body.innerHTMLを書き換える方式
+	let new_body = body_parts[1].replace("</body></html>", "");
+	
+	let replace_body_code = `
+		document.body.innerHTML = ${JSON.stringify(new_body)};
+	`;
+	
+	await browser.tabs.executeScript(
+		tab.id,
+		{
+			code: replace_body_code
+		}
+	).catch((error) => {
+		// console.log("error");
+		// console.log(error);
+	}).then((value) => {
+		// console.log("完了");
+	});
+	
+	
+	/*
+	let new_compose_data = await browser.compose.getComposeDetails(tab.id);
+	console.log("書き換え後のメールデータ");
+	console.log(new_compose_data);
+	console.log(new_compose_data.subject);
+	console.log(new_compose_data.body);
+	*/
 	
 	tab_template_history[tab.id] = template;
 }
