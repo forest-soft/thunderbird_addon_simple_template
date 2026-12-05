@@ -181,6 +181,7 @@ async function set_tempalte(tab) {
 	
 	let replace_body_code = `
 		document.body.innerHTML = ${JSON.stringify(new_body)};
+		window.scrollTo(0, 0);
 	`;
 	
 	await browser.tabs.executeScript(
